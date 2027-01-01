@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:localsend_app/config/background_init.dart';
 import 'package:localsend_app/config/init.dart';
 import 'package:localsend_app/config/init_error.dart';
 import 'package:localsend_app/config/theme.dart';
@@ -12,7 +11,6 @@ import 'package:localsend_app/provider/local_ip_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
-import 'package:localsend_app/util/native/background_receive.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/ui/dynamic_colors.dart';
 import 'package:localsend_app/widget/tv_text_field_shortcuts.dart';
@@ -49,6 +47,7 @@ Future<void> main(List<String> args) async {
       ),
     ),
   );
+  await startReceivingInBackground(container);
 }
 
 class LocalSendApp extends StatelessWidget {
@@ -68,8 +67,6 @@ class LocalSendApp extends StatelessWidget {
           onChangedState: (AppLifecycleState state) {
             switch (state) {
               case AppLifecycleState.resumed:
-                backgroundReceiveAppVisible = true;
-                unawaited(cancelIncomingTransferNotification());
                 ref.redux(localIpProvider).dispatch(InitLocalIpAction());
                 if (checkPlatform([TargetPlatform.iOS, TargetPlatform.android])) {
                   // The OS may have invalidated the sockets of the suspended app without any error ever reaching the accept loop.
@@ -84,7 +81,6 @@ class LocalSendApp extends StatelessWidget {
               case AppLifecycleState.inactive:
               case AppLifecycleState.hidden:
               case AppLifecycleState.paused:
-                backgroundReceiveAppVisible = false;
                 break;
               case AppLifecycleState.detached:
                 // The main isolate is only exited when all child isolates are exited.

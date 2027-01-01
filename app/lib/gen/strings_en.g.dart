@@ -273,6 +273,7 @@ class Translations$settingsTab$en {
 
   late final Translations$settingsTab$general$en general = Translations$settingsTab$general$en.internal(_root);
   late final Translations$settingsTab$receive$en receive = Translations$settingsTab$receive$en.internal(_root);
+  late final Translations$settingsTab$receiver$en receiver = Translations$settingsTab$receiver$en.internal(_root);
   late final Translations$settingsTab$send$en send = Translations$settingsTab$send$en.internal(_root);
   late final Translations$settingsTab$network$en network = Translations$settingsTab$network$en.internal(_root);
   late final Translations$settingsTab$other$en other = Translations$settingsTab$other$en.internal(_root);
@@ -1148,26 +1149,76 @@ class Translations$settingsTab$receive$en {
 
   /// en: 'Verify checksums when receiving files'
   String get verifyChecksums => 'Verify checksums when receiving files';
+}
 
-  /// en: 'Keep receiving in the background'
-  String get backgroundReceive => 'Keep receiving in the background';
+// Path: settingsTab.receiver
+class Translations$settingsTab$receiver$en {
+  Translations$settingsTab$receiver$en.internal(this._root);
 
-  /// en: 'Stay reachable after you switch to another app. Incoming requests show a notification and still wait for your confirmation.'
-  String get backgroundReceiveDescription =>
-      'Stay reachable after you switch to another app. Incoming requests show a notification and still wait for your confirmation.';
+  final Translations _root; // ignore: unused_field
 
-  /// en: 'Waiting to receive'
-  String get backgroundReceiveIdleTitle => 'Waiting to receive';
+  // Translations
 
-  /// en: 'LocalSend is listening on this network'
-  String get backgroundReceiveIdleText => 'LocalSend is listening on this network';
+  /// en: 'Background receiving'
+  String get title => 'Background receiving';
 
-  /// en: 'Incoming transfer'
-  String get backgroundReceiveRequestTitle => 'Incoming transfer';
+  /// en: 'Receive in the background'
+  String get background => 'Receive in the background';
 
-  /// en: '{sender} wants to send {count} item(s). Open LocalSend to accept or decline.'
-  String backgroundReceiveRequestText({required Object sender, required Object count}) =>
-      '${sender} wants to send ${count} item(s). Open LocalSend to accept or decline.';
+  /// en: 'Keeps LocalSend visible to your devices while the app is closed. Also in the Quick Settings tile.'
+  String get backgroundDescription => 'Keeps LocalSend visible to your devices while the app is closed. Also in the Quick Settings tile.';
+
+  /// en: 'Start at boot'
+  String get boot => 'Start at boot';
+
+  /// en: 'Starts receiving when the phone turns on.'
+  String get bootDescription => 'Starts receiving when the phone turns on.';
+
+  /// en: 'Stay visible with the screen off'
+  String get keepAwake => 'Stay visible with the screen off';
+
+  /// en: 'Holds a wake lock and a Wi-Fi multicast lock while receiving, so devices still find this phone when the screen is off. Uses more battery.'
+  String get keepAwakeDescription =>
+      'Holds a wake lock and a Wi-Fi multicast lock while receiving, so devices still find this phone when the screen is off. Uses more battery.';
+
+  /// en: 'Battery optimisation'
+  String get battery => 'Battery optimisation';
+
+  /// en: 'Checking...'
+  String get batteryChecking => 'Checking...';
+
+  /// en: 'Unrestricted: Android will not stop background receiving.'
+  String get batteryUnrestricted => 'Unrestricted: Android will not stop background receiving.';
+
+  /// en: 'Optimised: Android may stop background receiving. Unrestricted is recommended.'
+  String get batteryOptimized => 'Optimised: Android may stop background receiving. Unrestricted is recommended.';
+
+  /// en: 'Open'
+  String get batteryOpen => 'Open';
+
+  /// en: 'Notifications'
+  String get notifications => 'Notifications';
+
+  /// en: 'Notify when files are received'
+  String get notifyReceived => 'Notify when files are received';
+
+  /// en: 'Shows a notification when a transfer completes in the background. Tap it to open the received list.'
+  String get notifyReceivedDescription => 'Shows a notification when a transfer completes in the background. Tap it to open the received list.';
+
+  /// en: 'Accept and Decline on requests'
+  String get requestActions => 'Accept and Decline on requests';
+
+  /// en: 'Adds buttons to the notification of an incoming request, so you can answer without opening the app.'
+  String get requestActionsDescription => 'Adds buttons to the notification of an incoming request, so you can answer without opening the app.';
+
+  /// en: 'Sending'
+  String get sending => 'Sending';
+
+  /// en: 'Favorites first'
+  String get favoritesFirst => 'Favorites first';
+
+  /// en: 'Lists your favorite devices first when you pick where to send.'
+  String get favoritesFirstDescription => 'Lists your favorite devices first when you pick where to send.';
 }
 
 // Path: settingsTab.send

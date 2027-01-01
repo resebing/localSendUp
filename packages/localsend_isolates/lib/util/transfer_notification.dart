@@ -15,11 +15,6 @@ class TransferNotification {
   static final _transfers = <String, _Transfer>{};
   static NotificationStrings? _strings;
 
-  /// When set, the foreground service stays up after the last transfer so the
-  /// receive server can keep listening while the app is not on screen.
-  static String? _idleTitle;
-  static String? _idleText;
-
   /// Injects the translated strings. Must be called before the first transfer starts.
   /// The locale is pinned on app start, so one call is enough.
   static void init(NotificationStrings strings) {
@@ -76,47 +71,14 @@ class TransferNotification {
     ForegroundService.updateNotification(title: _title(), text: _text());
   }
 
-  /// Keeps the foreground service running while no transfer is active.
-  ///
-  /// Must be called while the app is in the foreground: Android 12+ rejects
-  /// starting a foreground service from the background.
-  static void setIdle({required String title, required String text}) {
-    _idleTitle = title;
-    _idleText = text;
-    if (_transfers.isNotEmpty) {
-      return;
-    }
-    if (ForegroundService.isRunning) {
-      ForegroundService.updateNotification(title: title, text: text);
-    } else {
-      ForegroundService.start(channelName: title, title: title, text: text);
-    }
-  }
-
-  /// Drops the idle hold. The service stops only when no transfer is running.
-  static void clearIdle() {
-    _idleTitle = null;
-    _idleText = null;
-    if (_transfers.isEmpty) {
-      ForegroundService.stop();
-    }
-  }
-
-  /// Unregisters a transfer, stopping the service once the last one is gone
-  /// unless an idle hold is still keeping the receive server alive.
+  /// Unregisters a transfer, stopping the service once the last one is gone.
   static void stop(String sessionId) {
     if (_transfers.remove(sessionId) == null) {
       return;
     }
 
     if (_transfers.isEmpty) {
-      final idleTitle = _idleTitle;
-      final idleText = _idleText;
-      if (idleTitle != null && idleText != null) {
-        ForegroundService.updateNotification(title: idleTitle, text: idleText);
-      } else {
-        ForegroundService.stop();
-      }
+      ForegroundService.stop();
     } else {
       ForegroundService.updateNotification(title: _title(), text: _text());
     }

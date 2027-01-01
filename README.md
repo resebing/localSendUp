@@ -19,7 +19,7 @@
 
 LocalSend is a free, open-source app that allows you to securely share files and messages with nearby devices over your local network without needing an internet connection.
 
-This tree starts from official LocalSend. On Android it can keep the receive server running after you switch to another app, and it shows a notification when a transfer request arrives. The request still has to be accepted in the app. The HarmonyOS fork was used only as a reference for keeping a transfer alive in the background; its native code was not copied.
+This tree starts from official LocalSend. On Android a foreground service keeps the receive server running after you leave or swipe the app away, and starts it again after a reboot or an update. Incoming requests show a notification. Accept and Decline on that notification stay off until you turn them on. The service notification has Quit.
 
 ## Run locally
 
@@ -33,7 +33,7 @@ flutter run
 
 Android needs the Android SDK. A debug build is `flutter build apk --debug`.
 
-这份代码基于官方 LocalSend。Android 上，切到其他应用后仍可继续等待接收；有传输请求时会弹出通知。文件仍需在应用里确认后才会保存。鸿蒙分支只作为“传输时保持后台”的参考，没有复制它的原生代码。设置里的「后台继续接收」可以关掉这项功能。
+这份代码基于官方 LocalSend。Android 上由前台服务在离开或划掉应用后继续接收，开机或更新后也会重新启动。有传输请求时会弹出通知。通知上的「接受 / 拒绝」默认关闭，打开后才能在通知里直接答复。服务通知上有「退出」。
 
 - [About](#about)
 - [Sponsors](#sponsors)

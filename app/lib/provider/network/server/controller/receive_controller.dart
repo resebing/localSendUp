@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/state/server/receive_session_state.dart';
 import 'package:localsend_app/model/state/server/receiving_file.dart';
 import 'package:localsend_app/pages/home_page.dart';
@@ -21,7 +22,7 @@ import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_receiving_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
-import 'package:localsend_app/util/native/background_receive.dart';
+import 'package:localsend_app/util/native/channel/receiver_channel.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/native/tray_helper.dart';
@@ -232,15 +233,41 @@ class ReceiveController {
 
     server.ref.notifier(selectedReceivingFilesProvider).setFiles(files.values.toList());
 
-    // The receive page is pushed either way. If the app is not on screen, also
-    // raise a notification so the user can come back before the sender times out.
-    unawaited(notifyIncomingTransfer(
-      senderAlias: server.getState().session?.senderAlias ?? event.info.alias,
-      fileCount: files.length,
-    ));
+    unawaited(
+      notifyIncomingRequestAndroid(
+        title: server.getState().session?.senderAlias ?? event.info.alias,
+        text: message ?? t.receivePage.subTitle(n: files.length),
+        message: message,
+      ),
+    );
 
-    // ignore: use_build_context_synchronously, unawaited_futures
-    Routerino.context.push(() => ReceivePage(receiveProvider));
+    try {
+      // ignore: use_build_context_synchronously, unawaited_futures
+      Routerino.context.push(() => ReceivePage(receiveProvider));
+    } catch (e) {
+      _logger.warning('Could not open the receive page', e);
+    }
+  }
+
+  /// Accepts or declines the waiting request. Used by the notification buttons,
+  /// which can arrive while no receive page is on screen.
+  Future<void> decideRequest(bool accept) async {
+    final session = server.getStateOrNull()?.session;
+    if (session == null || session.status != SessionStatus.waiting) {
+      return;
+    }
+    if (!accept) {
+      declineFileRequest();
+      return;
+    }
+    if (session.isMessageRequest) {
+      await acceptFileRequest({});
+      return;
+    }
+    final selected = server.ref.read(selectedReceivingFilesProvider);
+    await acceptFileRequest(
+      selected.isEmpty ? {for (final file in session.files.values) file.file.id: file.file.fileName} : selected,
+    );
   }
 
   /// An accepted file started being uploaded.
@@ -533,8 +560,6 @@ class ReceiveController {
       return;
     }
 
-    unawaited(cancelIncomingTransferNotification());
-
     if (fileNameMap.isEmpty) {
       // nothing selected, the Rust server responds with 204 and creates no session
       // This usually happens for message transfers
@@ -693,7 +718,6 @@ class ReceiveController {
     }
 
     TransferNotification.stop(sessionId);
-    unawaited(cancelIncomingTransferNotification());
 
     server.setState(
       (oldState) => oldState?.copyWith(
@@ -711,7 +735,6 @@ void _cancelBySender(ServerUtils server) {
   }
 
   TransferNotification.stop(receiveSession.sessionId);
-  unawaited(cancelIncomingTransferNotification());
 
   if (receiveSession.status == SessionStatus.waiting) {
     // received cancel during accept/decline

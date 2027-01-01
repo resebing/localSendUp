@@ -7,6 +7,7 @@ import 'package:localsend_app/pages/about/about_page.dart';
 import 'package:localsend_app/pages/changelog_page.dart';
 import 'package:localsend_app/pages/donation/donation_page.dart';
 import 'package:localsend_app/pages/settings/network_interfaces_page.dart';
+import 'package:localsend_app/pages/settings/receiver_settings_section.dart';
 import 'package:localsend_app/pages/tabs/settings_tab_controller.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
@@ -15,7 +16,6 @@ import 'package:localsend_app/provider/version_provider.dart';
 import 'package:localsend_app/util/alias_generator.dart';
 import 'package:localsend_app/util/device_type_ext.dart';
 import 'package:localsend_app/util/i18n.dart';
-import 'package:localsend_app/util/native/background_receive.dart';
 import 'package:localsend_app/util/native/device_info_helper.dart';
 import 'package:localsend_app/util/native/macos_channel.dart';
 import 'package:localsend_app/util/native/pick_directory_path.dart';
@@ -266,16 +266,6 @@ class SettingsTab extends StatelessWidget {
                       await ref.notifier(settingsProvider).setSaveToGallery(b);
                     },
                   ),
-                if (checkPlatform([TargetPlatform.android]))
-                  _BooleanEntry(
-                    label: t.settingsTab.receive.backgroundReceive,
-                    description: t.settingsTab.receive.backgroundReceiveDescription,
-                    value: ref.watch(backgroundReceiveProvider),
-                    onChanged: (enabled) async {
-                      await ref.notifier(backgroundReceiveProvider).setEnabled(enabled);
-                      await syncBackgroundReceive(ref: ref, serverRunning: ref.read(serverProvider) != null);
-                    },
-                  ),
                 _BooleanEntry(
                   label: t.settingsTab.receive.autoFinish,
                   value: vm.settings.autoFinish,
@@ -305,6 +295,7 @@ class SettingsTab extends StatelessWidget {
                   ),
               ],
             ),
+            if (defaultTargetPlatform == TargetPlatform.android) const ReceiverSettingsSection(),
             if (vm.advanced)
               _SettingsSection(
                 title: t.settingsTab.send.title,

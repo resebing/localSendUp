@@ -10,7 +10,7 @@ import 'package:localsend_app/provider/network/server/controller/send_controller
 import 'package:localsend_app/provider/network/server/server_utils.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/alias_generator.dart';
-import 'package:localsend_app/util/native/background_receive.dart';
+import 'package:localsend_app/util/native/channel/receiver_channel.dart';
 import 'package:localsend_app/util/native/web_pages_loader.dart';
 import 'package:localsend_isolates/constants.dart';
 import 'package:localsend_isolates/isolate.dart';
@@ -33,7 +33,13 @@ final serverProvider = NotifierProvider<ServerService, ServerState?>(
   (ref) {
     return ServerService();
   },
-  onChanged: (_, next, ref) {
+  onChanged: (prev, next, ref) {
+    reportReceivePhaseAndroid(next?.session?.status);
+    final received = completedFileCount(prev?.session, next?.session);
+    if (received != null) {
+      unawaited(notifyReceivedAndroid(sender: next!.session!.senderAlias, count: received));
+    }
+
     final settings = ref.read(settingsProvider);
     final syncState = ref.read(parentIsolateProvider).syncState;
     final syncStatePrev = (syncState.alias, syncState.port, syncState.protocol, syncState.serverRunning, syncState.download);
@@ -224,8 +230,6 @@ class ServerService extends Notifier<ServerState?> {
 
     state = newServerState;
     _logger.info('Server started. (Port: $port, ${https ? 'HTTPS' : 'HTTP'} only)');
-    // Started while the app is open, so Android allows the foreground service.
-    unawaited(syncBackgroundReceive(ref: ref, serverRunning: true));
     return newServerState;
   }
 
@@ -235,7 +239,6 @@ class ServerService extends Notifier<ServerState?> {
     _subscription = null;
     await ref.redux(parentIsolateProvider).dispatchAsync(IsolateHttpServerStopAction());
     state = null;
-    unawaited(syncBackgroundReceive(ref: ref, serverRunning: false));
     _logger.info('Server stopped.');
   }
 
@@ -260,6 +263,11 @@ class ServerService extends Notifier<ServerState?> {
 
   void declineFileRequest() {
     _receiveController.declineFileRequest();
+  }
+
+  /// Answers a waiting request from a notification button.
+  Future<void> decideRequest(bool accept) {
+    return _receiveController.decideRequest(accept);
   }
 
   /// Updates the destination directory for the current session.

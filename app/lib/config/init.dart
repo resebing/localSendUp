@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
+import 'package:localsend_app/config/background_init.dart';
 import 'package:localsend_app/config/refena.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/assets.gen.dart';
@@ -32,6 +33,7 @@ import 'package:localsend_app/util/i18n.dart';
 import 'package:localsend_app/util/native/autostart_helper.dart';
 import 'package:localsend_app/util/native/cache_helper.dart';
 import 'package:localsend_app/util/native/channel/android_channel.dart';
+import 'package:localsend_app/util/native/channel/receiver_channel.dart';
 import 'package:localsend_app/util/native/context_menu_helper.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/device_info_helper.dart';
@@ -227,6 +229,10 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
         await context.pushBottomSheet(() => const LocalNetworkDialog());
       }
     }
+
+    if (!await requestNotificationPermissionAndroid()) {
+      _logger.info('Notification permission denied. Requests in the background will not show.');
+    }
   }
 
   try {
@@ -237,10 +243,13 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
     }
   }
 
-  try {
-    ref.redux(nearbyDevicesProvider).dispatchAsync(StartDiscoveryListener()); // ignore: unawaited_futures
-  } catch (e) {
-    _logger.warning('Starting discovery listener failed', e);
+  if (!discoveryListenerStarted) {
+    discoveryListenerStarted = true;
+    try {
+      ref.redux(nearbyDevicesProvider).dispatchAsync(StartDiscoveryListener()); // ignore: unawaited_futures
+    } catch (e) {
+      _logger.warning('Starting discovery listener failed', e);
+    }
   }
 
   // ignore: dead_code

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="receiver_channel_service">后台接收</string>
+    <string name="receiver_channel_requests">传入的传输</string>
+    <string name="receiver_notification_title">可以接收</string>
+    <string name="receiver_notification_text">其他设备现在能找到这台手机</string>
+    <string name="receiver_quit">退出</string>
+    <string name="receiver_channel_received">已接收的文件</string>
+    <string name="receiver_tile_label">后台接收</string>
+    <string name="request_accept">接受</string>
+    <string name="request_decline">拒绝</string>
+    <string name="request_copy">复制</string>
+    <string name="shortcut_send_clipboard">发送剪贴板</string>
+</resources>

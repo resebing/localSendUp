@@ -248,6 +248,8 @@ class Translations$settingsTab$zh_CN extends Translations$settingsTab$en {
   @override
   late final Translations$settingsTab$receive$zh_CN receive = Translations$settingsTab$receive$zh_CN.internal(_root);
   @override
+  late final Translations$settingsTab$receiver$zh_CN receiver = Translations$settingsTab$receiver$zh_CN.internal(_root);
+  @override
   late final Translations$settingsTab$send$zh_CN send = Translations$settingsTab$send$zh_CN.internal(_root);
   @override
   late final Translations$settingsTab$network$zh_CN network = Translations$settingsTab$network$zh_CN.internal(_root);
@@ -998,18 +1000,55 @@ class Translations$settingsTab$receive$zh_CN extends Translations$settingsTab$re
   String get saveToHistory => '保存到历史记录';
   @override
   String get verifyChecksums => '接收文件时验证校验和';
+}
+
+// Path: settingsTab.receiver
+class Translations$settingsTab$receiver$zh_CN extends Translations$settingsTab$receiver$en {
+  Translations$settingsTab$receiver$zh_CN.internal(TranslationsZhCn root) : this._root = root, super.internal(root);
+
+  final TranslationsZhCn _root; // ignore: unused_field
+
+  // Translations
   @override
-  String get backgroundReceive => '后台继续接收';
+  String get title => '后台接收';
   @override
-  String get backgroundReceiveDescription => '切到其他应用后仍保持可被发现。收到传输请求时弹出通知，文件仍需你确认后才会保存。';
+  String get background => '在后台接收';
   @override
-  String get backgroundReceiveIdleTitle => '正在等待接收';
+  String get backgroundDescription => '关闭应用后仍让其他设备找到这台手机。也可以用快捷设置磁贴开关。';
   @override
-  String get backgroundReceiveIdleText => 'LocalSend 正在此网络中监听';
+  String get boot => '开机后启动';
   @override
-  String get backgroundReceiveRequestTitle => '收到传输请求';
+  String get bootDescription => '手机开机后开始接收。';
   @override
-  String backgroundReceiveRequestText({required Object sender, required Object count}) => '${sender} 想发送 ${count} 项内容。打开 LocalSend 以接受或拒绝。';
+  String get keepAwake => '熄屏后仍保持可见';
+  @override
+  String get keepAwakeDescription => '接收期间保持唤醒锁和 Wi-Fi 组播锁，熄屏后其他设备仍能找到这台手机。会更耗电。';
+  @override
+  String get battery => '电池优化';
+  @override
+  String get batteryChecking => '正在检查...';
+  @override
+  String get batteryUnrestricted => '不受限制：Android 不会停止后台接收。';
+  @override
+  String get batteryOptimized => '已优化：Android 可能停止后台接收。建议设为不受限制。';
+  @override
+  String get batteryOpen => '打开';
+  @override
+  String get notifications => '通知';
+  @override
+  String get notifyReceived => '收到文件时通知';
+  @override
+  String get notifyReceivedDescription => '后台完成传输时显示通知。点按后打开已接收列表。';
+  @override
+  String get requestActions => '在请求通知上接受或拒绝';
+  @override
+  String get requestActionsDescription => '给传入请求的通知加上按钮，不用打开应用也能答复。';
+  @override
+  String get sending => '发送';
+  @override
+  String get favoritesFirst => '收藏设备优先';
+  @override
+  String get favoritesFirstDescription => '选择发送目标时，先列出收藏的设备。';
 }
 
 // Path: settingsTab.send

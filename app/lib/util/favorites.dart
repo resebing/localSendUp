@@ -17,3 +17,12 @@ extension FavoriteDevicesExt on Iterable<FavoriteDevice> {
     return findDevice(device) != null;
   }
 }
+
+/// Moves favorite devices before the others. Each group keeps its order.
+List<Device> favoritesFirst(Iterable<Device> devices, Iterable<FavoriteDevice> favorites) {
+  final list = devices.toList();
+  return [
+    ...list.where(favorites.containsDevice),
+    ...list.where((device) => !favorites.containsDevice(device)),
+  ];
+}

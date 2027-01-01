@@ -1,48 +1,26 @@
 package org.localsend.localsend_app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.database.Cursor
-import android.media.MediaScannerConnection
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.DocumentsContract
-import android.provider.Settings
-import android.webkit.MimeTypeMap
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.embedding.engine.FlutterEngineCache
-import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-
-private const val CHANNEL = "org.localsend.localsend_app/localsend"
-private const val BACKGROUND_CHANNEL = "org.localsend.localsend_app/background_receive"
-private const val ENGINE_ID = "localsend_main"
-private const val INCOMING_CHANNEL_ID = "localsend_incoming"
-private const val INCOMING_NOTIFICATION_ID = 53318
 private const val REQUEST_CODE_PICK_DIRECTORY = 1
 private const val REQUEST_CODE_PICK_DIRECTORY_PATH = 2
 private const val REQUEST_CODE_PICK_FILE = 3
 private const val REQUEST_CODE_LOCAL_NETWORK = 4
-
-// Not available as a constant in compileSdk 36.
-private const val PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
-private const val API_LEVEL_ANDROID_17 = 37
+private const val REQUEST_CODE_NOTIFICATIONS = 5
 
 class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
@@ -54,10 +32,17 @@ class MainActivity : FlutterActivity() {
     /// Hold such intents back until Dart reports readiness ("shareIntentReady"), then
     /// replay them through the regular plugin path.
     private val pendingShareIntents = mutableListOf<Intent>()
-    private var shareIntentReady = false
+
+    private val contextMethods by lazy { ContextMethods(applicationContext) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ReceiverService.setLaunchAction(intent)
+        super.onCreate(savedInstanceState)
+    }
 
     override fun onNewIntent(intent: Intent) {
-        if (!shareIntentReady && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {
+        ReceiverService.setLaunchAction(intent)
+        if (!ReceiverService.shareIntentReady && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {
             pendingShareIntents.add(intent)
             return
         }
@@ -65,7 +50,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun onShareIntentReady() {
-        shareIntentReady = true
+        ReceiverService.shareIntentReady = true
         val pending = pendingShareIntents.toList()
         pendingShareIntents.clear()
         for (intent in pending) {
@@ -73,8 +58,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    // Overriding the static methods we need from the Java class, as described
-    // in the documentation of `FlutterActivity.NewEngineIntentBuilder`
     companion object {
         fun withNewEngine(): NewEngineIntentBuilder {
             return NewEngineIntentBuilder(MainActivity::class.java)
@@ -83,47 +66,44 @@ class MainActivity : FlutterActivity() {
         fun createDefaultIntent(launchContext: Context): Intent {
             return withNewEngine().build(launchContext)
         }
+
+        var resumed = false
     }
 
-    /// Keep the Dart isolate, and therefore the receive server, alive after the
-    /// activity leaves the screen. The foreground service is what stops Android
-    /// from freezing that process.
+    /// Attach to the engine owned by [ReceiverService]. That engine outlives
+    /// this activity, so leaving or swiping the app away does not stop receiving.
     override fun provideFlutterEngine(context: Context): FlutterEngine {
-        FlutterEngineCache.getInstance().get(ENGINE_ID)?.let { return it }
-        val engine = FlutterEngine(context.applicationContext)
-        FlutterEngineCache.getInstance().put(ENGINE_ID, engine)
-        return engine
+        ReceiverService.start(applicationContext)
+        return ReceiverService.engine(applicationContext)
     }
 
-    override fun shouldDestroyEngineWithHost(): Boolean = false
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        super.cleanUpFlutterEngine(flutterEngine)
+        ReceiverService.activityAttached = false
+        if (ReceiverSettings.get(applicationContext, ReceiverSettings.BACKGROUND)) {
+            ReceiverService.installHeadlessChannels(applicationContext, flutterEngine)
+        } else {
+            ReceiverService.destroyEngine()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        ReceiverService.cancelIncomingRequest(this)
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ReceiverService.activityAttached = true
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            BACKGROUND_CHANNEL
-        ).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "showIncomingRequest" -> {
-                    val title = call.argument<String>("title")
-                    val text = call.argument<String>("text")
-                    if (title.isNullOrBlank() || text.isNullOrBlank()) {
-                        result.error("INVALID_ARGUMENT", "Missing notification text", null)
-                    } else {
-                        showIncomingRequest(title, text)
-                        result.success(null)
-                    }
-                }
-                "cancelIncomingRequest" -> {
-                    cancelIncomingRequest()
-                    result.success(null)
-                }
-                else -> result.notImplemented()
-            }
-        }
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            CHANNEL
+            LOCALSEND_CHANNEL,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "pickDirectory" -> {
@@ -141,16 +121,6 @@ class MainActivity : FlutterActivity() {
                     openDirectoryPicker(onlyPath = true)
                 }
 
-                "createDirectory" -> handleCreateDirectory(call, result)
-
-                "getFileDescriptor" -> handleGetFileDescriptor(call, result)
-
-                "createFile" -> handleCreateFile(call, result)
-
-                "openFileForWriting" -> handleOpenFileForWriting(call, result)
-
-                "scanFile" -> handleScanFile(call, result)
-
                 "openContentUri" -> {
                     openUri(context, call.argument<String>("uri")!!)
                     result.success(null)
@@ -166,16 +136,8 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
-                "isAnimationsEnabled" -> {
-                    result.success(isAnimationsEnabled())
-                }
-
-                "getDownloadsDirectory" -> {
-                    result.success(getDownloadsDirectory())
-                }
-
                 "requestLocalNetworkPermission" -> {
-                    if (hasLocalNetworkPermission()) {
+                    if (contextMethods.hasLocalNetworkPermission()) {
                         result.success(true)
                     } else {
                         pendingPermissionResult = result
@@ -183,188 +145,26 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
-                else -> result.notImplemented()
+                "requestNotificationPermission" -> {
+                    if (contextMethods.hasNotificationPermission()) {
+                        result.success(true)
+                    } else {
+                        pendingPermissionResult = result
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE_NOTIFICATIONS)
+                    }
+                }
+
+                else -> if (!contextMethods.handle(call, result)) result.notImplemented()
             }
         }
-    }
-
-    /// Android 17+ gates local network access behind a runtime permission; older versions grant it implicitly.
-    private fun hasLocalNetworkPermission(): Boolean {
-        if (Build.VERSION.SDK_INT < API_LEVEL_ANDROID_17) {
-            return true
-        }
-        return checkSelfPermission(PERMISSION_ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+        ReceiverService.installReceiverChannel(applicationContext, flutterEngine)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CODE_LOCAL_NETWORK) {
+        if (requestCode == REQUEST_CODE_LOCAL_NETWORK || requestCode == REQUEST_CODE_NOTIFICATIONS) {
             pendingPermissionResult?.success(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
             pendingPermissionResult = null
-        }
-    }
-
-    /// Absolute path of the shared "Download" directory (usually /storage/emulated/0/Download).
-    @Suppress("DEPRECATION")
-    private fun getDownloadsDirectory(): String {
-        return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
-    }
-
-    private fun isAnimationsEnabled() : Boolean {
-        return Settings.Global.getFloat(this.getContentResolver(),
-            Settings.Global.ANIMATOR_DURATION_SCALE, 1.0f) != 0.0f;
-    }
-
-    private fun handleScanFile(call: MethodCall, result: MethodChannel.Result) {
-        val path = call.argument<String>("path")
-        if (path.isNullOrBlank() || !File(path).isAbsolute) {
-            result.error("INVALID_ARGUMENT", "Expected an absolute filesystem path", null)
-            return
-        }
-
-        try {
-            MediaScannerConnection.scanFile(applicationContext, arrayOf(path), null) { _, uri ->
-                result.success(uri != null)
-            }
-        } catch (e: Exception) {
-            result.error("SCAN_FAILED", e.message ?: "Failed to scan file", null)
-        }
-    }
-
-    private fun handleGetFileDescriptor(call: MethodCall, result: MethodChannel.Result) {
-        val uriString = call.argument<String>("uri")
-        if (uriString == null) {
-            result.error("INVALID_ARGUMENT", "Missing content URI", null)
-            return
-        }
-
-        val uri = Uri.parse(uriString)
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
-            result.error("INVALID_ARGUMENT", "Expected a content:// URI", null)
-            return
-        }
-
-        try {
-            val parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
-            if (parcelFileDescriptor == null) {
-                result.error("OPEN_FAILED", "The content provider did not return a file descriptor", null)
-                return
-            }
-
-            // Ownership of the detached descriptor is transferred to the caller. It must be
-            // closed by Rust (or whichever native consumer receives it) after use.
-            parcelFileDescriptor.use {
-                result.success(it.detachFd())
-            }
-        } catch (e: SecurityException) {
-            result.error("PERMISSION_DENIED", e.message ?: "Permission denied for content URI", null)
-        } catch (e: Exception) {
-            result.error("OPEN_FAILED", e.message ?: "Failed to open content URI", null)
-        }
-    }
-
-    /// Creates a new file inside a SAF directory and opens it for writing.
-    ///
-    /// Returns the URI of the created document (Android may rename the file on
-    /// collisions) and an owned writable file descriptor. The descriptor must be
-    /// closed by the native consumer it is passed to.
-    private fun handleCreateFile(call: MethodCall, result: MethodChannel.Result) {
-        val parentUriString = call.argument<String>("parentUri")
-        val fileName = call.argument<String>("fileName")
-        if (parentUriString == null || fileName == null) {
-            result.error("INVALID_ARGUMENT", "Missing parentUri or fileName", null)
-            return
-        }
-
-        try {
-            val parentUri = Uri.parse(parentUriString)
-
-            // A pure tree URI (content://…/tree/X) must be converted to its
-            // document form before it can be used as a parent document.
-            val segments = parentUri.pathSegments
-            val parentDocumentUri = if (segments.size == 2 && segments[0] == "tree") {
-                DocumentsContract.buildDocumentUriUsingTree(
-                    parentUri,
-                    DocumentsContract.getTreeDocumentId(parentUri)
-                )
-            } else {
-                parentUri
-            }
-
-            // Providers append an extension when the MIME type does not match the one Android maps the
-            // file's extension to (e.g. "test.conf" as text/plain becomes "test.conf.txt"), so derive it
-            // from the same map. application/octet-stream keeps the name as-is for unknown extensions.
-            val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-                ?: "application/octet-stream"
-
-            val documentUri =
-                DocumentsContract.createDocument(contentResolver, parentDocumentUri, mimeType, fileName)
-            if (documentUri == null) {
-                result.error("CREATE_FAILED", "Could not create $fileName in $parentUriString", null)
-                return
-            }
-
-            // "wt" is write + truncate: the document is new, unless the provider
-            // handed out an existing one instead of creating a second document.
-            val parcelFileDescriptor = contentResolver.openFileDescriptor(documentUri, "wt")
-            if (parcelFileDescriptor == null) {
-                result.error("OPEN_FAILED", "The content provider did not return a file descriptor", null)
-                return
-            }
-
-            parcelFileDescriptor.use {
-                result.success(
-                    mapOf(
-                        "uri" to documentUri.toString(),
-                        "fd" to it.detachFd(),
-                    )
-                )
-            }
-        } catch (e: SecurityException) {
-            result.error("PERMISSION_DENIED", e.message ?: "Permission denied for content URI", null)
-        } catch (e: Exception) {
-            result.error("CREATE_FAILED", e.message ?: "Failed to create file", null)
-        }
-    }
-
-    /// Opens an existing document created by [handleCreateFile] for writing,
-    /// discarding its current content.
-    ///
-    /// Used to write a file again after a failed attempt, so that it keeps its
-    /// name instead of being created a second time under a numbered one.
-    ///
-    /// Returns an owned writable file descriptor. It stays open after this call
-    /// and must be closed by the native consumer it is passed to.
-    private fun handleOpenFileForWriting(call: MethodCall, result: MethodChannel.Result) {
-        val uriString = call.argument<String>("uri")
-        if (uriString == null) {
-            result.error("INVALID_ARGUMENT", "Missing content URI", null)
-            return
-        }
-
-        val uri = Uri.parse(uriString)
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
-            result.error("INVALID_ARGUMENT", "Expected a content:// URI", null)
-            return
-        }
-
-        try {
-            // "wt" is write + truncate. A document provider may ignore the
-            // truncation, so the writer additionally shortens the file itself.
-            val parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "wt")
-            if (parcelFileDescriptor == null) {
-                result.error("OPEN_FAILED", "The content provider did not return a file descriptor", null)
-                return
-            }
-
-            parcelFileDescriptor.use {
-                result.success(it.detachFd())
-            }
-        } catch (e: SecurityException) {
-            result.error("PERMISSION_DENIED", e.message ?: "Permission denied for content URI", null)
-        } catch (e: Exception) {
-            result.error("OPEN_FAILED", e.message ?: "Failed to open content URI", null)
         }
     }
 
@@ -373,7 +173,7 @@ class MainActivity : FlutterActivity() {
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         startActivityForResult(
             intent,
-            if (onlyPath) REQUEST_CODE_PICK_DIRECTORY_PATH else REQUEST_CODE_PICK_DIRECTORY
+            if (onlyPath) REQUEST_CODE_PICK_DIRECTORY_PATH else REQUEST_CODE_PICK_DIRECTORY,
         )
     }
 
@@ -472,7 +272,7 @@ class MainActivity : FlutterActivity() {
                             size = documentFile.size,
                             uri = uri.toString(),
                             lastModified = documentFile.lastModified?.toRfc3339(),
-                        )
+                        ),
                     )
                 }
 
@@ -487,7 +287,6 @@ class MainActivity : FlutterActivity() {
 
         for (file in pickedDir.listFiles()) {
             if (file.isDirectory) {
-                // Recursive call
                 listFiles(file.uri, files)
             } else if (file.isFile) {
                 files.add(
@@ -502,103 +301,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    @SuppressLint("WrongConstant")
-    private fun handleCreateDirectory(call: MethodCall, result: MethodChannel.Result) {
-        val documentUri = Uri.parse(call.argument<String>("documentUri")!!)
-        val directoryName = call.argument<String>("directoryName")!!
-
-        if (folderExists(documentUri, directoryName)) {
-            result.success(null)
-            return
-        }
-
-        DocumentsContract.createDocument(
-            context.contentResolver, documentUri, DocumentsContract.Document.MIME_TYPE_DIR,
-            directoryName
-        )
-
-        result.success(null)
-    }
-
-    private fun folderExists(documentUri: Uri, folderName: String): Boolean {
-        var cursor: Cursor? = null
-        try {
-            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(documentUri, DocumentsContract.getDocumentId(documentUri))
-            cursor = contentResolver.query(
-                childrenUri,
-                arrayOf(
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    DocumentsContract.Document.COLUMN_MIME_TYPE
-                ),
-                null,
-                null,
-                null,
-            )
-
-            if (cursor != null) {
-                while (cursor.moveToNext()) {
-                    val displayName = cursor.getString(0)
-                    val mimeType = cursor.getString(1)
-
-                    if (folderName == displayName && DocumentsContract.Document.MIME_TYPE_DIR == mimeType) {
-                        return true
-                    }
-                }
-            }
-        } finally {
-            cursor?.close()
-        }
-        return false
-    }
-
     private fun openGallery() {
         val intent = Intent()
         intent.action = Intent.ACTION_VIEW
         intent.type = "image/*"
         startActivity(intent)
-    }
-
-    /// Opens the existing receive screen. Accepting or declining stays in the app.
-    private fun showIncomingRequest(title: String, text: String) {
-        val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                INCOMING_CHANNEL_ID,
-                title,
-                NotificationManager.IMPORTANCE_HIGH,
-            )
-            manager.createNotificationChannel(channel)
-        }
-
-        val launch = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pending = PendingIntent.getActivity(
-            this,
-            INCOMING_NOTIFICATION_ID,
-            launch,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, INCOMING_CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-        val notification = builder
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title.take(80))
-            .setContentText(text.take(180))
-            .setStyle(Notification.BigTextStyle().bigText(text.take(180)))
-            .setContentIntent(pending)
-            .setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_MESSAGE)
-            .build()
-        manager.notify(INCOMING_NOTIFICATION_ID, notification)
-    }
-
-    private fun cancelIncomingRequest() {
-        getSystemService(NotificationManager::class.java).cancel(INCOMING_NOTIFICATION_ID)
     }
 }
 
@@ -609,7 +316,7 @@ data class PickDirectoryResult(
     fun toMap(): Map<String, Any> {
         return mapOf(
             "directoryUri" to directoryUri,
-            "files" to files.map { it.toMap() }
+            "files" to files.map { it.toMap() },
         )
     }
 }
@@ -618,19 +325,18 @@ data class FileInfo(
     val name: String,
     val size: Long,
     val uri: String,
-    val lastModified: String?
+    val lastModified: String?,
 ) {
     fun toMap(): Map<String, Any?> {
         return mapOf(
             "name" to name,
             "size" to size,
             "uri" to uri,
-            "lastModified" to lastModified
+            "lastModified" to lastModified,
         )
     }
 }
 
-/// Formats milliseconds since epoch as an RFC 3339 string in UTC.
 private fun Long.toRfc3339(): String {
     val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
     format.timeZone = TimeZone.getTimeZone("UTC")
